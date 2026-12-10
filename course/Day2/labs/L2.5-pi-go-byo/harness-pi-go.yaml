@@ -14,13 +14,19 @@ metadata:
 spec:
   byo: {}
   workload:
-    image: REPLACE_REGISTRY/pi-go@sha256:REPLACE_WITH_64_HEX_DIGEST
+    image: 10.96.34.213/pi-go-kagent@sha256:f43fc9238b602e99b9841ce2a791afdfb323cf42a2d6d004d8d787c87f92d82e  # v0.4.0; the published amd64 image ships an arm64 pi, so this one carries the release's amd64 binary
     command: ["pi", "a2a"]
   env:
     - name: HOME
       value: /home/pi
     - name: PI_SESSIONS_DIR          # keep sessions on the DurableDir so they survive suspend
       value: /data/sessions
+    - name: KAGENT_TASK_STORE_ADDRESS   # without it every turn ends with "task not found": pi-go keeps tasks in memory
+      value: passthrough:///kagent-controller.kagent.svc.cluster.local:8083  # a gRPC target, not a URL: pi-go does not strip http://. The full name matters: the actor JWT is swapped in per origin
+    - name: PI_MODEL                 # the agentgateway/ prefix selects pi-go's gateway client: no provider key here
+      value: agentgateway/claude-haiku-5-5
+    - name: PI_BASE_URL              # pi-go appends /v1 itself
+      value: http://agentgateway-proxy.agentgateway-system.svc.cluster.local
   substrate:
     workerPoolRef:
       name: kagent-default
@@ -39,3 +45,14 @@ spec:
       systemPrompt: You are pi, a concise coding assistant.
   harnessRef:
     name: pi-go
+  egressPolicyRefs:                  # a byo Harness has no ModelConfig, so the gateway must be granted (L2.3, step 4)
+    - name: pi-go-gateway
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  name: pi-go-gateway
+  namespace: kagent
+spec:
+  destinations:
+    - origin: http://agentgateway-proxy.agentgateway-system.svc.cluster.local
