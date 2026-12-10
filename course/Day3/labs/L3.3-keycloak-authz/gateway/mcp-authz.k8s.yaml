@@ -11,7 +11,7 @@ apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
   name: course-tools
-  namespace: kagent
+  namespace: agentgateway-system
 spec:
   mcp:
     targets:
@@ -25,7 +25,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: course-tools-mcp
-  namespace: kagent
+  namespace: agentgateway-system
 spec:
   parentRefs:
     - group: gateway.networking.k8s.io
@@ -40,13 +40,14 @@ spec:
           kind: AgentgatewayBackend
           name: course-tools
 ---
+# These objects live in agentgateway-system: the Platform's listener accepts routes from its own namespace only.
 # Server token the gateway sends to the Go MCP server: Secret key `Authorization` (raw token; see L3.2 00-secrets.sh,
-# create a second Secret from the same value: kubectl -n kagent create secret generic course-tools-backend-auth --from-literal=Authorization="$TOKEN").
+# create a second Secret from the same value: kubectl -n agentgateway-system create secret generic course-tools-backend-auth --from-literal=Authorization="$TOKEN").
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
 metadata:
   name: course-tools-authn-authz
-  namespace: kagent
+  namespace: agentgateway-system
 spec:
   targetRefs:
     - group: gateway.networking.k8s.io
@@ -56,14 +57,14 @@ spec:
     jwtAuthentication:
       mode: Strict
       providers:
-        - issuer: http://keycloak.keycloak.svc.cluster.local:8080/realms/course
+        - issuer: http://keycloak.localhost:8080/realms/course  # the public issuer, as in the token; keys come from the Service below
           audiences: [mcp-gateway]
           jwks:
             remote:
               backendRef:
                 group: ""
                 kind: Service
-                name: keycloak
+                name: keycloak-service
                 namespace: keycloak
                 port: 8080
               jwksPath: realms/course/protocol/openid-connect/certs
