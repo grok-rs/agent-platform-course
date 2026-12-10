@@ -1,0 +1,36 @@
+L4.6 optimisation loop, 20261210-202341
+model claude-haiku-5-5 via http://localhost:18080; dataset llm-router-classify; prompt llm-router/classify
+baseline: production baseline (instruction of node classify in llm-router.yaml)
+split (sha256 of input, first item of each label held out): 7 tuning, 3 held-out
+  tune     question     "What time is it?"
+  heldout  question     "Can you explain how a Kubernetes controller works"
+  tune     question     "Where is the nearest train station?"
+  tune     exclamation  "I can't believe we won!"
+  tune     exclamation  "This is absolutely amazing!"
+  heldout  exclamation  "Stop that right now!"
+  tune     statement    "The sky is blue."
+  tune     statement    "Kubernetes schedules pods onto nodes."
+  tune     statement    "I had coffee this morning."
+  heldout  statement    "Tell me a story"
+
+baseline: prompt version 1  tuning 7/7  held-out 3/3  (model calls 10/42)
+
+round 1: no tuning failure left, nothing to fix; stop
+
+RESULT: no candidate accepted; the instruction stays as it is, no patch written
+model calls used: 10 of cap 42; final all-items score 10/10
+
+Langfuse pages (UI rendering not checked):
+  dataset: http://langfuse.localhost:8080/project/platform/datasets/cmxhvybm700050n0efp0q31b6
+  prompt: http://langfuse.localhost:8080/project/platform/prompts/llm-router%2Fclassify?version=1
+  run 20261210-202341-v1-baseline: http://langfuse.localhost:8080/project/platform/datasets/cmxhvybm700050n0efp0q31b6/runs/8326c3ea4ff63e05
+
+Langfuse API calls (HTTP status per endpoint, 0 = no answer):
+  GET /api/public/v2/prompts/{name}?label=production HTTP 404 x1
+  POST /api/public/dataset-items                   HTTP 200 x10
+  POST /api/public/dataset-run-items               HTTP 200 x10
+  POST /api/public/otel/v1/traces                  HTTP 200 x10
+  POST /api/public/scores                          HTTP 200 x10
+  POST /api/public/scores (datasetRunId)           HTTP 200 x1
+  POST /api/public/v2/datasets                     HTTP 200 x1
+  POST /api/public/v2/prompts                      HTTP 201 x1

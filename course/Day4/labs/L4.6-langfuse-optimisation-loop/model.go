@@ -57,16 +57,20 @@ func NewGateway(url, model string) *Gateway {
 }
 
 func (g *Gateway) Chat(ctx context.Context, system, user string) (string, error) {
-	body, _ := json.Marshal(map[string]any{
+	payload := map[string]any{
 		"model": g.Model,
 		"messages": []map[string]string{
 			{"role": "system", "content": system},
 			{"role": "user", "content": user},
 		},
-		"temperature": 0,
 		// gpt-oss spends tokens on reasoning before it answers; a small cap leaves the content empty.
 		"max_tokens": 3000,
-	})
+	}
+	// Current Claude models answer HTTP 400 "`temperature` is deprecated for this model".
+	if !strings.HasPrefix(g.Model, "claude-") {
+		payload["temperature"] = 0
+	}
+	body, _ := json.Marshal(payload)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, g.URL+"/v1/chat/completions", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := g.HTTP.Do(req)
