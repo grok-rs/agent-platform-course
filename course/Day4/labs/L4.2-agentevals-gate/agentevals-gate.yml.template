@@ -1,33 +1,18 @@
-# UNTESTED draft 2026-11-15 — kagent v1.0.1 / agentgateway v1.7.0 (GA candidate, pending approval)
-# TEMPLATE, not existing CI. This repository has no CI. Copy to .github/workflows/agentevals-gate.yml in YOUR repo.
-# What it gates: recorded trace fixtures (evals/traces/*.jsonl) against evals/eval-set.json. It does NOT start a cluster
-# or an agent. Producing a candidate trace (L4.2 step 2, in staging) is a separate step; commit or upload its output.
-# Action versions: pin by commit SHA in real use [UNVERIFIED which SHAs]. Python 3.11+ is required by agentevals-cli.
+# Scores the recorded traces in evals/traces on a runner inside the kind cluster. Start a runner first (one per job):
+# course/Day4/labs/L4.2-agentevals-gate/runner/run-once.sh
 name: agentevals-gate
 on:
   pull_request:
-    paths: ["evals/**"]
+    paths: ["evals/**", ".github/workflows/agentevals-gate.yml"]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, kind-platform]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Install agentevals-cli 0.13.0
-        run: pip install "agentevals-cli==0.13.0"
-      - name: Score every candidate trace
-        run: |
-          set -u
-          status=0
-          for t in evals/traces/*.jsonl; do
-            agentevals run "$t" -f otlp-json --eval-set evals/eval-set.json \
-              -m tool_trajectory_avg_score --trajectory-match-type IN_ORDER --threshold 1.0 \
-              -o json > "result-$(basename "$t").json" || status=1
-          done
-          exit $status
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: agentevals-results, path: "result-*.json" }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - name: Score every recorded trace
+        run: python3 evals/gate.py

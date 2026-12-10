@@ -22,11 +22,11 @@ spec:
   template:
     inline:
       description: Day 4 agent for the eval gate. One tool, short answers.
-      modelConfig: { name: default-model-config }
+      modelConfig: { name: gateway-openai }
       systemPrompt: |
         You answer arithmetic questions. Always call the sum tool, then reply with one short sentence.
       tools:
         - mcp:
-            server: { kind: RemoteMCPServer, name: MCP_SERVER_NAME, namespace: kagent }
+            server: { kind: RemoteMCPServer, name: course-tools, namespace: kagent }
             tools: [get-sum]
   harnessRef: { name: kagent-evals }
