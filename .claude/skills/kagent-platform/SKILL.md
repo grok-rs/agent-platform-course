@@ -35,7 +35,7 @@ Files: `course/platform/apps/templates/wave0-foundations.yaml` (CRDs), `wave6-ka
 5. **`cookie-secure: false` is for http on localhost only.** With TLS in front, set it back to true.
 6. **`captureContent: true` puts prompts and answers on spans.** It is the learner's own data on localhost; for sensitive data set it to false and say so in the lab.
 7. **The first Agent is slow.** Ready means the golden snapshot exists; the install test allows a separate timeout for it (`AGENT_READY_TIMEOUT_S`).
-8. **The CLI must match the chart.** The install test skips the Session and chat checkpoints when `kagent version --client` is not `charts.kagent.version`; pass the pinned binary with `KAGENT_CLI`.
+8. **The CLI must match the chart.** The install test skips the Session and chat checkpoints when `kagent version --client` is not `charts.kagent.version`; pass the pinned binary with `KAGENT_CLI`. Install it with `course/platform/bootstrap/install-kagent-cli.sh` (version and SHA-256 from `kagentCli` in the lock file). From a terminal, `bootstrap/kagent-cli.sh <args>` (or `task kagent -- <args>`, `task agents`, `task chat`) opens a port-forward to `svc/kagent-controller` on a free local port for one command; `KAGENT_BIN` picks the binary.
 
 ## Known failures
 

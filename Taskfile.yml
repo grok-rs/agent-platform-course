@@ -1,0 +1,29 @@
+# Short names for the course commands (https://taskfile.dev), run from the root of this repository.
+# The tasks live in course/platform/Taskfile.yml and run there; `task --list` shows them all.
+# Every task runs one script or one kubectl or kagent command that you can also run by hand.
+#
+#   go install github.com/go-task/task/v3/cmd/task@v3.54.0
+#   task tools                      # check the prerequisites (installs nothing)
+#   task install                    # install the pinned kind, Task, kubectl-ate and kagent CLI
+#   export OLLAMA_API_KEY=...       # or OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY
+#   task up                         # create the cluster and install the Platform
+#   task status                     # wait until every Application is Synced and Healthy
+#   task urls password              # where the UIs are and how to sign in
+#   task agents                     # kagent CLI: list the Agents
+#   task chat AGENT=hello TASK="Hi" # one message to an Agent, answer streamed
+#
+# Another cluster name: CLUSTER=<name> task <task> (default: platform).
+version: '3'
+
+includes:
+  platform:
+    taskfile: ./course/platform/Taskfile.yml
+    dir: ./course/platform
+    flatten: true
+    excludes: [default]
+
+tasks:
+  default:
+    desc: List the tasks
+    cmds: [task --list]
+    silent: true

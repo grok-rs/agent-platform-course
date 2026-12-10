@@ -2,14 +2,46 @@
 
 Learner materials for the FWDays Academy crash course **«AI-агенти на ADK 2.x у Kubernetes»** (10–19 December 2026). Mentor: Dmytro Rashko.
 
-Only the Day 1 install of the Platform has been run (macOS arm64, 2026-12-06). Pins: kagent `v1.0.1`, fork `kagent-dev/substrate v1.0.0`, agentgateway `v1.7.0`, kind `v0.33.0` with node `v1.37.0`.
+Pins: kagent `v1.0.1`, fork `kagent-dev/substrate v1.0.1`, agentgateway `v1.8.1`, kind `v0.33.0` with node `v1.37.0`, ADK Go `v2.9.1` with Go `1.27.5`. Every version is in [`course/platform/platform-lock.json`](course/platform/platform-lock.json).
 
 ## Start here
 
 1. Install the tools: [`course/Day1/PREREQUISITES.md`](course/Day1/PREREQUISITES.md) · [українською](course/Day1/PREREQUISITES.uk.md)
-2. Check them: `course/Day1/labs/L1.0-tools/check-tools.sh`
+2. Check them: `course/Day1/labs/L1.0-tools/check-tools.sh` (or `task tools`)
 3. The Platform you install on Day 1: [`course/platform/`](course/platform/README.md)
 4. The four Days: [`course/README.md`](course/README.md) · [українською](course/README.uk.md)
+
+## Task: short names for the commands
+
+[Task](https://taskfile.dev) runs the course commands from the root of this repository. It is optional: each task runs one script or one `kubectl` or `kagent` command that you can also run by hand. `task --list` shows them all.
+
+```bash
+go install github.com/go-task/task/v3/cmd/task@v3.54.0
+task tools                        # check the prerequisites (installs nothing)
+task install                      # install the pinned kind, Task, kubectl-ate and kagent CLI into ~/.local/bin and $(go env GOPATH)/bin
+export OLLAMA_API_KEY=...         # or OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY: one is enough
+task up                           # create the kind cluster and install the Platform
+task status                       # every Application Synced and Healthy? (task watch follows them)
+task urls password                # the UI addresses and the learner's password
+```
+
+The kagent CLI talks to the kagent controller in the cluster; each task opens a port-forward for the length of one command.
+
+| Task | What it does |
+|---|---|
+| `task agents` · `task agent AGENT=hello` | list the Agents, show one |
+| `task templates` | list the AgentTemplates |
+| `task apply FILE=agent.yaml` | create or update an Agent or AgentTemplate |
+| `task chat AGENT=hello TASK="Hi"` | start a Session and stream the answer; it prints the Session id |
+| `task chat SESSION=<id> TASK="..."` | continue that conversation |
+| `task sessions` · `task session SESSION=<id>` · `task session-delete SESSION=<id>` | your Sessions |
+| `task actors` | the Agent Substrate Actors behind the Sessions (`kubectl ate`) |
+| `task kagent -- <args>` | any other kagent CLI command, e.g. `task kagent -- agent session list` |
+| `task kagent-version` | CLI and server version: both must be `1.0.1` |
+| `task ui` | open the kagent UI |
+| `task down` | delete the cluster and all its data (asks first) |
+
+A cluster with another name: `CLUSTER=<name> task <task>` (the default is `platform`).
 
 ## Homework
 
@@ -27,14 +59,46 @@ These materials are a copy of the `course/` folder of the mentor's working repos
 
 Навчальні матеріали Crash Course **«AI-агенти на ADK 2.x у Kubernetes»** від FWDays Academy (10–19 грудня 2026). Ментор: Дмитро Рашко.
 
-Запускали лише встановлення Platform із Дня 1 (macOS arm64, 2026-12-06). Усі інші лабораторні. Pins: kagent `v1.0.1`, fork `kagent-dev/substrate v1.0.0`, agentgateway `v1.7.0`, kind `v0.33.0` з вузлом `v1.37.0`.
+Pins: kagent `v1.0.1`, fork `kagent-dev/substrate v1.0.1`, agentgateway `v1.8.1`, kind `v0.33.0` з вузлом `v1.37.0`, ADK Go `v2.9.1` з Go `1.27.5`. Усі версії — у [`course/platform/platform-lock.json`](course/platform/platform-lock.json).
 
 ## З чого почати
 
 1. Встановіть інструменти: [`course/Day1/PREREQUISITES.uk.md`](course/Day1/PREREQUISITES.uk.md)
-2. Перевірте їх: `course/Day1/labs/L1.0-tools/check-tools.sh`
+2. Перевірте їх: `course/Day1/labs/L1.0-tools/check-tools.sh` (або `task tools`)
 3. Platform, яку ви встановлюєте в День 1: [`course/platform/`](course/platform/README.uk.md)
 4. Чотири дні: [`course/README.uk.md`](course/README.uk.md)
+
+## Task: короткі назви команд
+
+[Task](https://taskfile.dev) запускає команди курсу з кореня цього репозиторію. Він необов'язковий: кожен task виконує один скрипт або одну команду `kubectl` чи `kagent`, яку можна запустити й вручну. `task --list` показує всі.
+
+```bash
+go install github.com/go-task/task/v3/cmd/task@v3.54.0
+task tools                        # перевірити інструменти (нічого не встановлює)
+task install                      # встановити закріплені kind, Task, kubectl-ate і kagent CLI у ~/.local/bin та $(go env GOPATH)/bin
+export OLLAMA_API_KEY=...         # або OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY: достатньо одного
+task up                           # створити kind-кластер і встановити Platform
+task status                       # усі Applications Synced і Healthy? (task watch стежить за ними)
+task urls password                # адреси UI і пароль learner
+```
+
+kagent CLI звертається до контролера kagent у кластері; кожен task відкриває port-forward на час однієї команди.
+
+| Task | Що робить |
+|---|---|
+| `task agents` · `task agent AGENT=hello` | список Agents, один Agent |
+| `task templates` | список AgentTemplates |
+| `task apply FILE=agent.yaml` | створити або оновити Agent чи AgentTemplate |
+| `task chat AGENT=hello TASK="Привіт"` | почати Session і отримати відповідь потоком; друкує id Session |
+| `task chat SESSION=<id> TASK="..."` | продовжити цю розмову |
+| `task sessions` · `task session SESSION=<id>` · `task session-delete SESSION=<id>` | ваші Sessions |
+| `task actors` | Actors в Agent Substrate за цими Sessions (`kubectl ate`) |
+| `task kagent -- <args>` | будь-яка інша команда kagent CLI, напр. `task kagent -- agent session list` |
+| `task kagent-version` | версія CLI і сервера: обидві мають бути `1.0.1` |
+| `task ui` | відкрити kagent UI |
+| `task down` | видалити кластер з усіма даними (спершу перепитує) |
+
+Кластер з іншою назвою: `CLUSTER=<name> task <task>` (типово `platform`).
 
 ## Домашні завдання
 

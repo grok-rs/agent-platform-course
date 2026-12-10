@@ -88,12 +88,14 @@ ID моделей за замовчуванням для OpenAI, Google і OpenR
 
 | Шлях | Вміст |
 |---|---|
-| `platform-lock.json` | єдиний lock-файл: kind, ArgoCD, Keycloak, версії та digests чартів, допоміжні образи, контрольні суми `kubectl-ate`, порт хоста |
+| `platform-lock.json` | єдиний lock-файл: kind, ArgoCD, Keycloak, версії та digests чартів, допоміжні образи, контрольні суми `kubectl-ate` і kagent CLI, порт хоста |
 | `kind/` | конфігурація кластера (Kubernetes 1.37, без feature gates, порт хоста 8080) і запасний варіант для 1.35 |
 | `bootstrap/bootstrap.sh` | єдині імперативні кроки: кластер, proxy ARP, ArgoCD і його налаштування SSO, Gitea, Secret із ключем провайдера, кореневий Application |
 | `bootstrap/push-to-gitea.sh` | знову надсилає робочу теку в Gitea, коли ви змінили файл |
 | `bootstrap/install-kubectl-ate.sh` | встановлює на вашу машину закріплений `kubectl-ate` із перевіркою контрольної суми |
-| `Taskfile.yml` | короткі назви для перелічених скриптів: `task up`, `task status`, `task urls`, `task push`, `task test` |
+| `bootstrap/install-kagent-cli.sh` | встановлює закріплений kagent CLI (checksum з lock-файлу) |
+| `bootstrap/kagent-cli.sh` | виконує одну команду kagent CLI через port-forward до контролера kagent |
+| `Taskfile.yml` | короткі назви для перелічених скриптів: `task up`, `task status`, `task urls`, `task push`, `task test`; kagent CLI (`task agents`, `task chat`, `task sessions`) і встановлення закріплених інструментів (`task install`). Taskfile у корені репозиторію запускає їх звідти |
 | `apps/` | app-of-apps: один ArgoCD `Application` на компонент, упорядковані за sync wave; версії беруться з lock-файлу |
 | `components/` | те, на що вказують Applications, коли це не upstream-чарт |
 

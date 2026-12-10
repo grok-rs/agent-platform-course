@@ -6,7 +6,8 @@
 #   golang:1.27.5                  sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4
 #   gcr.io/distroless/static:nonroot sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 # The digests are the multi-arch index digests; re-read them if you rebuild later.
-FROM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS build
+# The build stage runs on the builder's own platform and cross-compiles with GOARCH (no QEMU for the compile).
+FROM --platform=$BUILDPLATFORM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS build
 WORKDIR /src
 # go.mod has "replace github.com/kagent-dev/kagent/go => ../_kagent/go", so keep that relative layout.
 COPY --from=kagent /go /src/_kagent/go

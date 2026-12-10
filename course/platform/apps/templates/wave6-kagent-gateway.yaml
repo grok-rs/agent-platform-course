@@ -41,6 +41,14 @@ spec:
               enabled: false
         harnesses:
           enabled: true
+        # The built-in tool server: its chart default turns tracing off and points at host.docker.internal,
+        # which goes nowhere inside kind. Send its spans to the same collector.
+        kagent-tools:
+          otel:
+            tracing:
+              enabled: true
+              exporter:
+                otlp: { endpoint: {{ $otlp | quote }}, insecure: true }
         substrateWorkerPool:
           create: true
           workerImage: {{ .Values.images.workerGvisor }}

@@ -9,7 +9,7 @@ Status: the bootstrap, Gitea and the root Application were `observed` on 2026-12
 
 ## What is installed, and by whom
 
-Files: `course/platform/bootstrap/` (`bootstrap.sh`, `argocd-cm-patch.yaml`, `gitea.yaml`, `push-to-gitea.sh`, `install-kubectl-ate.sh`), `kind/`, `platform-lock.json`, `Taskfile.yml`, `apps/` (the app-of-apps chart), `apps/templates/wave0-foundations.yaml`, `components/namespaces/`.
+Files: `course/platform/bootstrap/` (`bootstrap.sh`, `argocd-cm-patch.yaml`, `gitea.yaml`, `push-to-gitea.sh`, `install-kubectl-ate.sh`, `install-kagent-cli.sh`, `kagent-cli.sh`), `kind/`, `platform-lock.json`, `Taskfile.yml`, `apps/` (the app-of-apps chart), `apps/templates/wave0-foundations.yaml`, `components/namespaces/`.
 
 | Step | By | What |
 |---|---|---|

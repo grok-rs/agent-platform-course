@@ -18,6 +18,8 @@ spec:
     realm: {{ .Values.realm }}
     enabled: true
     displayName: Platform
+    # Lock an account for a while after repeated wrong passwords (Keycloak's default thresholds).
+    bruteForceProtected: true
     groups:
       - name: platform-admins
     users:

@@ -13,8 +13,8 @@
 # It needs host port 8080 (platform-lock.json access.hostPort) for http://<name>.localhost:8080; a second
 # cluster made by bootstrap.sh already holds that port, so stop it first or test it with REUSE=1.
 #
-# What it does not cover: cert-manager, the OTel Collector, Langfuse, agentevals and the CI runner are not in
-# course/platform yet, so this test cannot check them. The Codespace environment was never run.
+# What it does not cover: agentevals and the CI runner are not in course/platform yet. The Codespace
+# environment was never run.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLATFORM="$(cd "$HERE/../../../platform" && pwd)"
@@ -248,6 +248,17 @@ if k get namespace gitea >/dev/null 2>&1; then
   [[ "$code" == 200 ]] && record PASS 5b-gitea "the Platform repo is readable at gitea.localhost" || record FAIL 5b-gitea "HTTP $code for /platform/platform"
 fi
 rm -rf "$jars"
+# The realm locks an account after repeated wrong passwords (read with the Keycloak admin, never printed).
+kc_user="$(k get secret keycloak-initial-admin -n keycloak -o jsonpath='{.data.username}' | base64 -d)"
+kc_pass="$(k get secret keycloak-initial-admin -n keycloak -o jsonpath='{.data.password}' | base64 -d)"
+kc_token="$(curl -s --max-time 10 -d grant_type=password -d client_id=admin-cli --data-urlencode "username=$kc_user" \
+  --data-urlencode "password=$kc_pass" "http://keycloak.localhost:$PORT/realms/master/protocol/openid-connect/token" | jq -r '.access_token // empty')"
+realm_json="$(curl -s --max-time 10 -H "authorization: Bearer $kc_token" "http://keycloak.localhost:$PORT/admin/realms/$REALM")"
+[[ "$(jq -r .bruteForceProtected <<<"$realm_json" 2>/dev/null)" == true ]] && record PASS 5b-realm-bruteforce "realm $REALM locks accounts after repeated failures" ||
+  record FAIL 5b-realm-bruteforce "bruteForceProtected is not true on realm $REALM"
+[[ "$(jq -r .registrationAllowed <<<"$realm_json" 2>/dev/null)" != true ]] && record PASS 5b-realm-no-signup "realm $REALM has no self-registration" ||
+  record FAIL 5b-realm-no-signup "registrationAllowed is true on realm $REALM"
+unset kc_pass kc_token realm_json
 
 # ---------------------------------------------------------------- 5c. traces: OTel Collector and Langfuse
 step "5c observability"
@@ -256,16 +267,26 @@ check 5c-langfuse-web "Langfuse web available" k rollout status deployment/langf
 check 5c-langfuse-worker "Langfuse worker available" k rollout status deployment/langfuse-worker -n langfuse --timeout=300s
 code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://langfuse.localhost:$PORT/api/public/health")"
 [[ "$code" == 200 ]] && record PASS 5c-langfuse-host "Langfuse answers at langfuse.localhost" || record FAIL 5c-langfuse-host "HTTP $code for /api/public/health"
+# Only the learner user may exist: a self-service sign-up must be refused.
+code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST "http://langfuse.localhost:$PORT/api/auth/signup" -H 'content-type: application/json' \
+  -d "{\"name\":\"probe\",\"email\":\"probe-$RANDOM@example.invalid\",\"password\":\"Probe-Passw0rd-$RANDOM!\"}")"
+[[ "$code" != 200 ]] && record PASS 5c-langfuse-signup-closed "self sign-up refused (HTTP $code)" || record FAIL 5c-langfuse-signup-closed "a new account was created (HTTP 200)"
+tools_env="$(k get deployment kagent-tools -n kagent -o jsonpath='{range .spec.template.spec.containers[0].env[*]}{.name}={.value}{"\n"}{end}' 2>/dev/null)"
+if grep -qx 'OTEL_TRACING_ENABLED=true' <<<"$tools_env" && grep -q '^OTEL_EXPORTER_OTLP_ENDPOINT=.*otel-opentelemetry-collector' <<<"$tools_env"; then
+  record PASS 5c-tools-tracing "kagent-tools sends spans to the OTel Collector"
+else
+  record FAIL 5c-tools-tracing "kagent-tools tracing: $(grep -E '^OTEL_(TRACING_ENABLED|EXPORTER_OTLP_ENDPOINT)=' <<<"$tools_env" | tr '\n' ' ')"
+fi
 acc="$(k get agentgatewaypolicy tracing -n agentgateway-system -o jsonpath='{.status.ancestors[0].conditions[?(@.type=="Accepted")].status}' 2>/dev/null)"
 [[ "$acc" == True ]] && record PASS 5c-gateway-tracing "AgentgatewayPolicy tracing Accepted" || record FAIL 5c-gateway-tracing "Accepted=${acc:-absent}"
 mem="$(k top node --no-headers 2>/dev/null | awk '{print $4}')"
 record INFO 5c-node-memory "node memory with Langfuse: ${mem:-metrics-server not ready}"
 # spans NAME: how many spans with this name Langfuse stored (its ClickHouse table events_core)
-spans() {
+chq() { # one ClickHouse query against Langfuse's store
   local pw; pw="$(k get secret langfuse-ch -n langfuse -o jsonpath='{.data.password}' | base64 -d)"
-  k exec -n langfuse langfuse-clickhouse-0-0-0 -- clickhouse-client --password "$pw" \
-    -q "SELECT count() FROM default.events_core WHERE name LIKE '$1'" 2>/dev/null | tr -d '[:space:]'
+  k exec -n langfuse langfuse-clickhouse-0-0-0 -- clickhouse-client --password "$pw" -q "$1" 2>/dev/null | tr -d '[:space:]'
 }
+spans() { chq "SELECT count() FROM default.events_core WHERE name LIKE '$1'"; }
 
 # ---------------------------------------------------------------- 6. a real Agent
 step "6 test Agent (up to ${AGENT_READY_TIMEOUT_S}s for the golden snapshot)"
@@ -312,6 +333,10 @@ else
       record FAIL 6-trace "no gateway span in Langfuse 60s after the chat"
     agent_spans="$(spans '%invoke_agent%')"
     record INFO 6-trace-agent "agent runtime spans in Langfuse: ${agent_spans:-0} (kagent runtime telemetry; not asserted)"
+    # One chat is one trace: the controller, the agent runtime and the gateway share its trace id.
+    svcs="$(chq "SELECT arrayStringConcat(arraySort(groupUniqArray(service_name)), ',') FROM default.events_core WHERE trace_id IN (SELECT trace_id FROM default.events_core WHERE name LIKE 'POST /v1/chat/completions%')")"
+    [[ "$svcs" == *agentgateway* && "$svcs" == *kagent-controller* && "$svcs" == *e2e-hello* ]] &&
+      record PASS 6-trace-linked "one trace holds spans from $svcs" || record FAIL 6-trace-linked "services in the chat trace: ${svcs:-none}"
   fi
 fi
 

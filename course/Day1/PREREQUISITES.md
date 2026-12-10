@@ -29,13 +29,15 @@ Versions are pinned. Never use an installer's `latest` shortcut.
 | kubectl | `v1.37.x` | [kubernetes.io/docs/tasks/tools](https://kubernetes.io/docs/tasks/tools/) (choose `v1.37`) | everything |
 | git, jq, curl | any recent | your package manager (`brew install jq`, `apt install jq`) | the bootstrap script |
 | `kubectl-ate` | `v1.0.1` | `course/platform/bootstrap/install-kubectl-ate.sh` (checks the SHA-256 from the lock file, installs to `~/.local/bin`) | the Agent Substrate CLI: `kubectl ate get actors` |
-| kagent CLI | `v1.0.1` exactly | the `get-kagent` script of the kagent release, **with `--version v1.0.1`** | chat and sessions from the terminal (L1.4, L1.5) |
-| Task | `v3.54.0` (optional) | `go install github.com/go-task/task/v3/cmd/task@v3.54.0` | short names for the scripts: `task up`, `task status`, `task urls` |
+| kagent CLI | `v1.0.1` exactly | `course/platform/bootstrap/install-kagent-cli.sh` (checks the SHA-256 from the lock file, installs to `~/.local/bin`) | chat and sessions from the terminal (L1.4, L1.5) |
+| Task | `v3.54.0` (optional) | `go install github.com/go-task/task/v3/cmd/task@v3.54.0` | short names for the commands, from the repository root: `task tools`, `task install`, `task up`, `task status`, `task agents`, `task chat`; `task --list` shows all |
 | helm | any 3.x or 4.x (optional) | [helm.sh](https://helm.sh/docs/intro/install/) | only for the Simple install (L1.2) and for reading charts |
 
 `go install` puts binaries into `$(go env GOPATH)/bin`; that folder and `~/.local/bin` must be on your `PATH`.
 
-An older kagent CLI on your `PATH` is the most common problem: the `0.7.x` CLI cannot talk to this Platform. `check-tools.sh` reports it as `WRONG VERSION`.
+An older kagent CLI on your `PATH` is the most common problem: the `0.7.x` CLI cannot talk to this Platform. `check-tools.sh` reports it as `WRONG VERSION`. Put `~/.local/bin` before the folder of the old one, or remove it.
+
+With Task and Go installed, `task install` at the repository root installs kind, Task, `kubectl-ate` and the kagent CLI at the pinned versions, then runs the check. Docker, kubectl, Go, git, jq and curl stay yours to install.
 
 ## 3. Accounts and keys
 

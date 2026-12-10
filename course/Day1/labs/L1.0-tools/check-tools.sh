@@ -36,12 +36,12 @@ if command -v go >/dev/null 2>&1; then   # 1.27.5: the Go security release of 20
   fi
 fi
 need kubectl-ate sh -c 'command -v kubectl-ate'   # the Substrate CLI: course/platform/bootstrap/install-kubectl-ate.sh
-need kagent  sh -c "kagent version --client 2>/dev/null || kagent version"   # client for L1.4/L1.5
+need kagent  sh -c "kagent version --client 2>/dev/null || kagent version"   # client for L1.4/L1.5: course/platform/bootstrap/install-kagent-cli.sh
 if command -v kagent >/dev/null 2>&1 && ! kagent version --client 2>/dev/null | grep -q '"kagent_version":"1.0.1"'; then
-  echo "kagent      WRONG VERSION: the Platform needs the 1.0.1 CLI (an older one cannot talk to it)"; missing=1
+  echo "kagent      WRONG VERSION: the Platform needs the 1.0.1 CLI (an older one cannot talk to it): course/platform/bootstrap/install-kagent-cli.sh"; missing=1
 fi
 echo "--- optional ---"
-optional task   task --version            # short names for the scripts: course/platform/Taskfile.yml
+optional task   task --version            # short names for the commands: Taskfile.yml at the repo root and in course/platform
 optional helm   helm version --short      # only for the Simple install and for reading charts; ArgoCD renders the charts
 echo "target: kind v0.33.0 | kubectl v1.37.x | go >= 1.27.5 | kubectl-ate v1.0.1 | kagent v1.0.1 | task v3.54.0"
 docker info >/dev/null 2>&1 || { echo "docker   daemon is NOT running"; missing=1; }

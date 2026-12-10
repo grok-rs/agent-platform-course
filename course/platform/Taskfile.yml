@@ -1,6 +1,7 @@
 # Short names for the scripts in this folder (https://taskfile.dev). Task is a convenience, not a second
-# install path: every task runs one script or one kubectl command that you can also run by hand.
+# install path: every task runs one script or one kubectl or kagent command that you can also run by hand.
 # Install: go install github.com/go-task/task/v3/cmd/task@v3.54.0     List: task --list
+# Another cluster name: CLUSTER=<name> task <task> (default: platform).
 version: '3'
 
 vars:
@@ -8,6 +9,11 @@ vars:
   CTX: 'kind-{{.CLUSTER}}'
   PORT:
     sh: jq -r .access.hostPort platform-lock.json
+  KIND_VERSION:
+    sh: jq -r .kind.version platform-lock.json
+  TASK_VERSION: v3.54.0
+  AGENT: '{{.AGENT | default "hello"}}'
+  KAGENT_SH: ./bootstrap/kagent-cli.sh
 
 tasks:
   default:
@@ -15,14 +21,45 @@ tasks:
     cmds: [task --list]
     silent: true
 
+  # ---------------------------------------------------------------- tools
   tools:
     desc: Check that every required tool is installed (installs nothing)
+    aliases: [check, prereq]
     cmds: [../Day1/labs/L1.0-tools/check-tools.sh]
+
+  install:
+    desc: Install the pinned kind, Task, kubectl-ate and kagent CLI (Docker, kubectl, Go, git, jq, curl are yours to install)
+    cmds:
+      - task: install-kind
+      - task: install-task
+      - task: kubectl-ate
+      - task: install-kagent
+      - task: tools
+
+  install-kind:
+    desc: Install the pinned kind with go install (version from the lock file)
+    preconditions:
+      - { sh: command -v go, msg: "Go is needed: https://go.dev/dl/ (>= 1.27.5)" }
+    status: ['kind version 2>/dev/null | grep -q "kind {{.KIND_VERSION}} "']
+    cmds: ['go install sigs.k8s.io/kind@{{.KIND_VERSION}}']
+
+  install-task:
+    desc: Install Task {{.TASK_VERSION}} with go install
+    preconditions:
+      - { sh: command -v go, msg: "Go is needed: https://go.dev/dl/ (>= 1.27.5)" }
+    status: ['task --version 2>/dev/null | grep -q "{{trimPrefix "v" .TASK_VERSION}}"']
+    cmds: ['go install github.com/go-task/task/v3/cmd/task@{{.TASK_VERSION}}']
 
   kubectl-ate:
     desc: Install the pinned kubectl-ate into ~/.local/bin (checksum from the lock file)
+    aliases: [install-kubectl-ate]
     cmds: [./bootstrap/install-kubectl-ate.sh]
 
+  install-kagent:
+    desc: Install the pinned kagent CLI into ~/.local/bin (checksum from the lock file)
+    cmds: [./bootstrap/install-kagent-cli.sh]
+
+  # ---------------------------------------------------------------- Platform
   up:
     desc: Create the kind cluster and start the Production install (provider key from your shell or .env)
     cmds: ['CLUSTER={{.CLUSTER}} ./bootstrap/bootstrap.sh']
@@ -49,6 +86,7 @@ tasks:
         echo "agentgateway  http://agentgateway.localhost:{{.PORT}}"
         echo "Keycloak      http://keycloak.localhost:{{.PORT}}"
         echo "Gitea         http://gitea.localhost:{{.PORT}}         (user platform)"
+        echo "Langfuse      http://langfuse.localhost:{{.PORT}}      (learner@platform.localhost)"
         echo "user: learner   password: task password"
 
   password:
@@ -57,6 +95,78 @@ tasks:
     cmds:
       - kubectl --context {{.CTX}} get secret platform-realm-secrets -n keycloak -o jsonpath='{.data.LEARNER_PASSWORD}' | base64 -d; echo
 
+  # ---------------------------------------------------------------- kagent CLI (each call opens a port-forward to the controller)
+  kagent:
+    desc: 'Run any kagent CLI command against the Platform, e.g. task kagent -- agent list'
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} {{.CLI_ARGS}}']
+
+  kagent-version:
+    desc: Print the kagent CLI and server versions (both must be 1.0.1)
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} version']
+
+  agents:
+    desc: List the Agents
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent list']
+
+  agent:
+    desc: Show one Agent (AGENT=hello)
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent get "$AGENT"']
+    env: { AGENT: '{{.AGENT}}' }
+
+  templates:
+    desc: List the AgentTemplates
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent template list']
+
+  apply:
+    desc: Create or update an Agent or AgentTemplate from a manifest (FILE=path)
+    requires: { vars: [FILE] }
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} apply -f "$FILE"']
+    env: { FILE: '{{.FILE}}' }
+
+  sessions:
+    desc: List your Sessions
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent session list']
+
+  session:
+    desc: Show one Session (SESSION=<id>)
+    requires: { vars: [SESSION] }
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent session get "$SESSION"']
+    env: { SESSION: '{{.SESSION}}' }
+
+  session-new:
+    desc: Start a Session with an Agent and print its id (AGENT=hello)
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent session create --agent "$AGENT" -o json | jq -r .session.id']
+    env: { AGENT: '{{.AGENT}}' }
+
+  session-delete:
+    desc: Delete a Session (SESSION=<id>)
+    requires: { vars: [SESSION] }
+    cmds: ['CLUSTER={{.CLUSTER}} {{.KAGENT_SH}} agent session delete "$SESSION"']
+    env: { SESSION: '{{.SESSION}}' }
+
+  chat:
+    desc: 'Send one message and stream the answer: task chat AGENT=hello TASK="Hi" (SESSION=<id> continues a conversation)'
+    requires: { vars: [TASK] }
+    env: { AGENT: '{{.AGENT}}', SESSION: '{{.SESSION}}', CHAT_TASK: '{{.TASK}}', CLUSTER: '{{.CLUSTER}}' }
+    cmds:
+      - |
+        if [ -z "$SESSION" ]; then
+          SESSION="$({{.KAGENT_SH}} agent session create --agent "$AGENT" -o json | jq -r .session.id)"
+          [ -n "$SESSION" ] && [ "$SESSION" != null ] || { echo "no Session was created for Agent $AGENT" >&2; exit 1; }
+          echo "SESSION=$SESSION   (continue with: task chat SESSION=$SESSION TASK=...)"
+        fi
+        {{.KAGENT_SH}} agent invoke --session "$SESSION" --task "$CHAT_TASK" --stream
+
+  actors:
+    desc: List the Agent Substrate Actors behind the Sessions (kubectl ate)
+    cmds: ['kubectl ate get actors -A --context {{.CTX}}']
+
+  ui:
+    desc: Open the kagent UI in the browser (sign in as learner; the password is task password)
+    aliases: [dashboard]
+    cmds: ['{{if eq OS "darwin"}}open{{else}}xdg-open{{end}} http://kagent.localhost:{{.PORT}}']
+
+  # ---------------------------------------------------------------- tests and teardown
   test:
     desc: Run the Day 1 install test against this cluster
     cmds: ['CLUSTER={{.CLUSTER}} REUSE=1 ../Day1/labs/e2e/test-day1-install.sh']

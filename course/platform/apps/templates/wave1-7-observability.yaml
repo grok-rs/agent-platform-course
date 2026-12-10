@@ -51,6 +51,8 @@ spec:
             secret: { secretKeyRef: { name: langfuse-keys, key: nextauth-secret } }
           features:
             telemetryEnabled: false
+            # No self-service accounts: the learner user below is the only login.
+            signUpDisabled: true
           # One organisation, one project and one user are created at the first start. The user is the
           # learner, with the same password as in Keycloak. Langfuse is not behind Keycloak SSO yet.
           additionalEnv:
