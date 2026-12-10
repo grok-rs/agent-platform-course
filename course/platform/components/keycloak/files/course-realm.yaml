@@ -39,6 +39,10 @@ clients:
     standardFlowEnabled: false
     directAccessGrantsEnabled: true
     protocolMappers:
+      - name: aud-kagent-ui   # L3.5: the A2A route accepts this audience; agent-svc does not get it
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config: { included.custom.audience: kagent-ui, access.token.claim: "true", id.token.claim: "false" }
       - name: aud-mcp-gateway
         protocol: openid-connect
         protocolMapper: oidc-audience-mapper
