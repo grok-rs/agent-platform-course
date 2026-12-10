@@ -1,0 +1,57 @@
+# L3.7 part 2. Needs: the L3.3 route /mcp on agentgateway, and the Secret with the service token (about one hour of life):
+#   kubectl -n kagent create secret generic agent-svc-mcp-token --from-literal=token="$(../L3.3-keycloak-authz/get-token.sh agent-svc)"
+# Replace REPLACE_IMAGE_REF with the image by digest.
+apiVersion: api.kagent.dev/v1alpha3
+kind: EgressPolicy
+metadata:
+  name: governed-workflow-gateway
+  namespace: kagent
+spec:
+  destinations:
+    - origin: http://agentgateway-proxy.agentgateway-system.svc.cluster.local
+      # The workflow sends `Authorization: Bearer placeholder` on MCP calls; the egress gateway puts the real token in.
+      # Model calls carry no Authorization header, so nothing is replaced there.
+      authentication:
+        header: Authorization
+        prefix: "Bearer "
+        secretKeyRef:
+          name: agent-svc-mcp-token
+          key: token
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata:
+  name: governed-workflow
+  namespace: kagent
+spec:
+  byo: {}
+  workload:
+    image: REPLACE_IMAGE_REF
+    command: ["/l37-workflow"]
+  env:
+    - name: OPENAI_BASE_URL
+      value: http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1
+    - name: GATEWAY_MCP_URL
+      value: http://agentgateway-proxy.agentgateway-system.svc.cluster.local/mcp
+    - name: MODEL_NAME
+      value: claude-haiku-5-5
+  substrate:
+    workerPoolRef:
+      name: kagent-default
+    snapshotPolicy:
+      location: s3://ate-snapshots/kagent/
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: governed-workflow
+  namespace: kagent
+spec:
+  template:
+    inline:
+      description: A workflow with a gateway-governed tool, a failure route and a human approval
+      systemPrompt: The workflow graph is in the image.
+  harnessRef:
+    name: governed-workflow
+  egressPolicyRefs:
+    - name: governed-workflow-gateway

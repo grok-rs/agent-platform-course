@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/adk/v2/agent"
+	"google.golang.org/adk/v2/tool/mcptoolset"
 )
 
 func runWorkflow(t *testing.T, g *fakeGateway, req string, answers ...string) trace {
@@ -173,5 +174,40 @@ func TestEndpointAuthPutsTheBearerTokenOnTheWire(t *testing.T) {
 		if h != "Bearer alice-jwt" {
 			t.Fatalf("Authorization = %q", h)
 		}
+	}
+}
+
+// TestHiddenToolRoutesToDenied: the real gateway does not answer "denied"; it leaves the tool out of tools/list.
+func TestHiddenToolRoutesToDenied(t *testing.T) {
+	ctx := context.Background()
+	srv := mcp.NewServer(&mcp.Implementation{Name: "gateway-view-of-bob", Version: "0.0.1"}, nil)
+	mcp.AddTool(srv, &mcp.Tool{Name: "echo", Description: "Echo text."},
+		func(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, toolOut, error) {
+			return nil, toolOut{}, nil
+		})
+	serverSide, clientSide := mcp.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, serverSide, nil); err != nil {
+		t.Fatal(err)
+	}
+	ts, err := mcptoolset.New(mcptoolset.Config{Transport: clientSide})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, err := buildWorkflow(ts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := drive(ctx, wf, io.Discard, "purge the edge cache", "approve")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(tr.Final, "report_denied") {
+		t.Fatalf("final = %q, want report_denied", tr.Final)
+	}
+}
+
+func TestClassifyGatewayUnknownResource(t *testing.T) {
+	if got := classify(errors.New("calling tools/call: unknown resource")); got != "denied" {
+		t.Fatalf("classify = %q, want denied", got)
 	}
 }

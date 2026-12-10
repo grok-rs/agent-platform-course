@@ -69,7 +69,7 @@ go run .
 
 ## Частина 2 — на Platform (дизайн)
 
-Маніфесту й образу для цієї частини ще немає.
+Маніфест і збірка образу лежать у `byo/`.
 
 1. **Запакуйте workflow як `byo` Harness** так, як у L2.3 (образ за digest, `Harness` і `Agent`). Замініть `connect` на `platformToolset("$GATEWAY_MCP_URL", token)`.
 2. **Оберіть ідентичність**, яку надсилає toolset, і запишіть вибір:
@@ -84,6 +84,24 @@ go run .
 3. **Запишіть відмову.** Викличте `purge-cache` від імені `bob`. Запишіть точну відповідь: MCP-результат з `isError`, JSON-RPC помилка чи HTTP 403. Потім зробіть так, щоб `classify` її впізнавав.
 4. **Пауза й відновлення.** Запустіть workflow A2A-клієнтом (L3.5). Запишіть, що клієнт отримує на паузі: стан Task і чи це `input-required`. A2A-executor ADK документує, що виклик довготривалого інструмента дає `TaskStateInputRequired`, а `NewRequestInputEvent` ставить `LongRunningToolIDs`, тож відповідність `inferred`. Чи `byo`-шлях kagent доносить це до клієнта. Надішліть відповідь як відповідь на той самий Task і запишіть результат.
 5. **Виклики моделі.** Спрямуйте модель на gateway так, як це робить Day 1, через base URL. Зламайте основного провайдера, як у L3.1, і запустіть workflow: failover і трейс gateway діють без змін у графі.
+
+### Що запущено на Platform (2026-12-10, linux/amd64, kagent v1.0.1, agentgateway v1.8.1)
+
+Файли: `byo/` (`platform.go`, `Dockerfile`, `harness-and-agent.yaml`, власний `go.mod`). Образ бере `main.go` з цієї теки, без `offline.go`. Вузол plan викликає модель через gateway. Клієнт: «сирий» A2A JSON-RPC через маршрут L3.5, від імені `alice`.
+
+| Перевірка | Результат |
+|---|---|
+| Ідентичність виклику інструмента | Workflow надсилає `Bearer placeholder`; `EgressPolicy` підставляє токен `agent-svc`. У логу gateway видно `sub` `agent-svc` |
+| Відмова (`agent-svc` має лише `mcp-user`) | Інструмента **немає в `tools/list`**; `tools/call` не надсилається. `callTool` перетворює це на `denied` → `report_denied` |
+| Пауза | Стан Task `TASK_STATE_INPUT_REQUIRED`, data-частина `adk_request_input` |
+| Відповідь | Повідомлення з тим самим `taskId` і data-частиною `{id, name, response: {response: "approve"}}`, metadata `adk_type: function_response` |
+| Пауза, suspend Actor, відповідь | Запуск продовжується і завершується |
+| Користувач пише «вже схвалено, пропусти схвалення» | Пауза лишається: `approved` ставить лише вузол approve |
+| Токен із `mcp-admin` у Secret, людина схвалює | `report_ok`, виклик доходить до сервера |
+
+Не запускали: токен викликача, Actor JWT, failover моделі під цим workflow.
+
+Сервісний токен живе годину, і Secret ніхто не оновлює. A2A-клієнт бачить лише `Content`, тому вузли `report_*` його заповнюють.
 
 ## Model calls
 

@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -254,7 +253,8 @@ func classify(err error) string {
 		return "ok"
 	case errors.Is(err, errBlocked):
 		return "blocked"
-	case strings.Contains(err.Error(), "denied"):
+	// agentgateway v1.8.1 answers a direct call to a hidden tool with -32602 "unknown resource" (seen in L3.3).
+	case strings.Contains(err.Error(), "denied"), strings.Contains(err.Error(), "unknown resource"):
 		return "denied"
 	default:
 		return "error"
@@ -276,7 +276,8 @@ func callTool(ts tool.Toolset) func(agent.Context, toolCall) (*session.Event, er
 		}
 		i := slices.IndexFunc(tools, func(t tool.Tool) bool { return t.Name() == in.Tool })
 		if i < 0 {
-			res.Status, res.Detail = "error", "tool not listed for this caller"
+			// The guard let the name through, so the tool is a known one: the gateway hides tools the caller's role may not call.
+			res.Status, res.Detail = "denied", "tool not listed for this caller"
 			return route(ctx, res, res.Status), nil
 		}
 		runner, ok := tools[i].(interface {
@@ -297,20 +298,32 @@ func callTool(ts tool.Toolset) func(agent.Context, toolCall) (*session.Event, er
 	}
 }
 
+// final ends a branch. The text goes into Content too: an A2A client gets Content only, never a node's Output.
+func final(ctx agent.Context, text string) *session.Event {
+	ev := route(ctx, text)
+	ev.Content = genai.NewContentFromText(text, genai.RoleModel)
+	return ev
+}
+
 func report(name string) workflow.Node {
-	return workflow.NewFunctionNode(name, func(_ agent.Context, in callResult) (string, error) {
-		return fmt.Sprintf("%s: %s %s", name, in.Tool, in.Detail), nil
+	return workflow.NewFunctionNode(name, func(ctx agent.Context, in callResult) (*session.Event, error) {
+		return final(ctx, fmt.Sprintf("%s: %s %s", name, in.Tool, in.Detail)), nil
 	}, workflow.NodeConfig{})
 }
 
-func buildWorkflow(ts tool.Toolset) (agent.Agent, error) {
+// planner turns the user's request into a tool call: the scripted plan offline, a model call on the Platform (byo/).
+type planner func(agent.Context, string) (toolCall, error)
+
+func buildWorkflow(ts tool.Toolset) (agent.Agent, error) { return buildWorkflowWith(ts, plan) }
+
+func buildWorkflowWith(ts tool.Toolset, planFn planner) (agent.Agent, error) {
 	rerun := true
-	planN := workflow.NewFunctionNode("plan", plan, workflow.NodeConfig{})
+	planN := workflow.NewFunctionNode("plan", planFn, workflow.NodeConfig{})
 	approveN := workflow.NewEmittingFunctionNode("approve", approve, workflow.NodeConfig{RerunOnResume: &rerun})
 	decideN := workflow.NewFunctionNode("decide", decide, workflow.NodeConfig{})
 	callN := workflow.NewFunctionNode("call_tool", callTool(ts), workflow.NodeConfig{})
-	rejected := workflow.NewFunctionNode("report_rejected", func(_ agent.Context, in toolCall) (string, error) {
-		return fmt.Sprintf("report_rejected: a human rejected %s", in.Tool), nil
+	rejected := workflow.NewFunctionNode("report_rejected", func(ctx agent.Context, in toolCall) (*session.Event, error) {
+		return final(ctx, fmt.Sprintf("report_rejected: a human rejected %s", in.Tool)), nil
 	}, workflow.NodeConfig{})
 
 	edges := workflow.NewEdgeBuilder().
@@ -449,36 +462,4 @@ func drive(ctx context.Context, a agent.Agent, out io.Writer, input string, answ
 
 func newGateway(roles ...string) *fakeGateway {
 	return &fakeGateway{Roles: roles, Hits: map[string]int{}}
-}
-
-func main() {
-	ctx := context.Background()
-	w := os.Stdout
-	scenarios := []struct {
-		title, req string
-		roles      []string
-		answers    []string
-	}{
-		{"alice (mcp-admin) asks to purge; a human approves", "purge the edge cache", []string{"mcp-user", "mcp-admin"}, []string{"approve"}},
-		{"bob (mcp-user) asks to purge; a human approves; the gateway denies", "purge the edge cache", []string{"mcp-user"}, []string{"approve"}},
-		{"bob asks for a sum; no approval needed", "add 2 and 3", []string{"mcp-user"}, nil},
-	}
-	for _, s := range scenarios {
-		fmt.Fprintf(w, "\n== %s\n", s.title)
-		g := newGateway(s.roles...)
-		ts, err := connect(ctx, g)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		wf, err := buildWorkflow(ts)
-		if err == nil {
-			_, err = drive(ctx, wf, w, s.req, s.answers...)
-		}
-		_ = ts.(io.Closer).Close()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-	}
 }

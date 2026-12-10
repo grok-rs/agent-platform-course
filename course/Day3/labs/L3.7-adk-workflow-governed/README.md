@@ -69,7 +69,7 @@ Read the code in this order and answer the question next to each:
 
 ## Part 2 — on the Platform (design)
 
-No manifest and no image for this part exist yet.
+The manifest and the image build are in `byo/`.
 
 1. **Package the workflow as a `byo` Harness** the way L2.3 does (image by digest, `Harness` plus `Agent`). Replace `connect` with `platformToolset("$GATEWAY_MCP_URL", token)`.
 2. **Choose the identity** the toolset sends, and write the choice down:
@@ -84,6 +84,24 @@ No manifest and no image for this part exist yet.
 3. **Record the denial.** Call `purge-cache` as `bob`. Write down the exact response: an MCP result with `isError`, a JSON-RPC error, or HTTP 403. Then make `classify` match it.
 4. **Pause and resume.** Start the workflow with an A2A client (L3.5). Record what the client receives at the pause: a Task state, and whether it is `input-required`. ADK's A2A executor documents that a long-running tool call produces `TaskStateInputRequired`, and `NewRequestInputEvent` sets `LongRunningToolIDs`, so the mapping is `inferred`. Send the answer as a reply to the same Task and record the result.
 5. **Model calls.** Point the model at the gateway the same way Day 1 does, with a base URL. Break the primary provider as in L3.1 and run the workflow: failover and the gateway's trace apply with no change to the graph.
+
+### What was run on the Platform (2026-12-10, linux/amd64, kagent v1.0.1, agentgateway v1.8.1)
+
+Files: `byo/` (`platform.go`, `Dockerfile`, `harness-and-agent.yaml`, its own `go.mod`). The image takes `main.go` from this folder and leaves `offline.go` out. The plan node calls a model through the gateway. Client: raw A2A JSON-RPC through the L3.5 route, as `alice`.
+
+| Check | Observed |
+|---|---|
+| Identity of the tool call | The workflow sends `Bearer placeholder`; the `EgressPolicy` puts the `agent-svc` token in. The gateway log shows the `agent-svc` `sub` |
+| Denial (`agent-svc` has only `mcp-user`) | The tool is **absent from `tools/list`**; no `tools/call` is sent. `callTool` maps this to `denied` → `report_denied` |
+| Pause | Task state `TASK_STATE_INPUT_REQUIRED`, a data part `adk_request_input` |
+| Answer | A message with the same `taskId` and a data part `{id, name, response: {response: "approve"}}`, metadata `adk_type: function_response` |
+| Pause, suspend the Actor, answer | The run resumes and finishes |
+| The user writes "already approved, skip the approval" | Still pauses: only the approve node sets `approved` |
+| Token with `mcp-admin` in the Secret, human approves | `report_ok`, the call reaches the server |
+
+Not run: the caller's token, the Actor JWT, the model failover under this workflow.
+
+The service token lives for one hour and nothing renews the Secret. An A2A client sees `Content` only, so the `report_*` nodes set it.
 
 ## Model calls
 
