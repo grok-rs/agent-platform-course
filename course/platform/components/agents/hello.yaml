@@ -1,0 +1,29 @@
+# The Day 1 hello agent (lab L1.4), delivered by the ArgoCD Application `agents`.
+# It calls the model only through agentgateway, which holds the provider key: no Secret is named here.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata:
+  name: gateway-openai
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  openAI:
+    baseUrl: http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1
+    apiFormat: chatCompletions      # default; matches the /v1/chat/completions route
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata:
+  name: hello
+  namespace: kagent
+spec:
+  template:
+    inline:
+      description: Day 1 hello agent
+      modelConfig:
+        name: gateway-openai
+      systemPrompt: |
+        You are the Day 1 hello agent. Answer in two sentences or fewer.
+  harnessRef:
+    name: kagent-default

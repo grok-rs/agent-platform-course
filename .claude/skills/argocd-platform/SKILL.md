@@ -19,6 +19,7 @@ Every Application has one skill that says how the component is installed here, h
 | `metrics-server` | 0 | `platform-foundations` |
 | `kagent-crds` | 0 | `kagent-platform` |
 | `kagent` | 6 | `kagent-platform` |
+| `agents` | 8 | `kagent-platform` |
 | `substrate-crds` | 0 | `substrate-platform` |
 | `substrate-bootstrap` | 1 | `substrate-platform` |
 | `substrate-podcert` | 2 | `substrate-platform` |

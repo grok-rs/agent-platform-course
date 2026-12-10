@@ -10,7 +10,7 @@ metadata:
   namespace: kagent
 spec:
   provider: OpenAI
-  model: gpt-4.1-mini
+  model: claude-haiku-5-5
   openAI:
     baseUrl: http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1
     apiFormat: chatCompletions      # default; matches the /v1/chat/completions route
