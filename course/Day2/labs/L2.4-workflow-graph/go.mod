@@ -4,7 +4,6 @@ module example.invalid/day2-workflow
 go 1.27.5
 
 require (
-	github.com/google/uuid v1.6.0
 	google.golang.org/adk/v2 v2.9.1
 	google.golang.org/genai v1.77.0
 )
@@ -27,6 +26,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/s2a-go v0.1.11 // indirect
 	github.com/google/safehtml v0.1.0 // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.25 // indirect
 	github.com/googleapis/gax-go/v2 v2.27.0 // indirect
 	github.com/gorilla/mux v1.8.1 // indirect
