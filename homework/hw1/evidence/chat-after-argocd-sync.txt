@@ -1,0 +1,2 @@
+$ kagent agent invoke --session 01a25f9d-6e54-7854-8372-18afe06ef4e6 --task "What word did I ask you to remember?" --stream
+The word you asked me to remember is **"pelican."** The sandbox clock reads 12:30:06 UTC on Thursday, December 10, 2026.

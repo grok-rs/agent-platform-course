@@ -1,0 +1,14 @@
+NAME                         READY   AGE
+agent.api.kagent.dev/hello   True    112m
+
+NAME                                              PROVIDER   MODEL
+modelconfig.api.kagent.dev/default-model-config   OpenAI     claude-haiku-5-5
+modelconfig.api.kagent.dev/gateway-openai         OpenAI     claude-haiku-5-5
+
+NAME                                    AGE
+harness.api.kagent.dev/claude-default   131m
+harness.api.kagent.dev/codex-default    131m
+harness.api.kagent.dev/kagent-default   131m
+
+NAME                                DESIRED   REPLICAS   READY   SANDBOXCONFIG    RESOLVED   AGE
+workerpool.ate.dev/kagent-default   1         1          1       gvisor-default   True       131m
