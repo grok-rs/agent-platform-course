@@ -31,6 +31,10 @@ spec:
           substrate:
             apiEndpoint: dns:///api.ate-system.svc:443
             routerUrl: https://atenet-router.ate-system.svc:443
+          # SandboxTemplates need this helper image, pinned by digest; the chart default is empty and then no
+          # template ever gets Ready. Same release as the chart: ghcr.io/kagent-dev/kagent/sandbox-guest:1.0.1.
+          sandboxes:
+            guestImage: ghcr.io/kagent-dev/kagent/sandbox-guest@sha256:16e84a2285119ce02cc6ba45ea7f68181eb1527335de85477614fb9a6b5ecf03
         controller:
           substrateClientCertificate:
             enabled: true
@@ -41,11 +45,6 @@ spec:
               enabled: false
         harnesses:
           enabled: true
-        # SandboxTemplates need this helper image, pinned by digest; the chart default is empty and then no
-        # template ever gets Ready. Same release as the chart: ghcr.io/kagent-dev/kagent/sandbox-guest:1.0.1.
-        config:
-          sandboxes:
-            guestImage: ghcr.io/kagent-dev/kagent/sandbox-guest@sha256:16e84a2285119ce02cc6ba45ea7f68181eb1527335de85477614fb9a6b5ecf03
         # The built-in tool server: its chart default turns tracing off and points at host.docker.internal,
         # which goes nowhere inside kind. Send its spans to the same collector.
         kagent-tools:
