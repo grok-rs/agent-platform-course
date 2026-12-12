@@ -1,0 +1,2 @@
+ATESPACE   NAME                                           TEMPLATE                    STATE                   WORKER POD   WORKER IPS   VERSION   AGE
+kagent     session-01a25f9d-6e54-7854-8372-18afe06ef4e6   kagent/hello-373de35bb5f9   ACTOR_STATE_SUSPENDED   <none>                    26        112m

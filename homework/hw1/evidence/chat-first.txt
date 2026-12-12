@@ -1,0 +1,5 @@
+$ ./chat.sh
+agent.api.kagent.dev/hello condition met
+SESSION_ID=01a25f9d-6e54-7854-8372-18afe06ef4e6
+I'm "hello," a Day 1 hello agent: an AI assistant that can read and edit files, search, and run commands in the sandbox workspace. I'm here to help with whatever you need to get started.
+I'm "hello," a Day 1 hello agent that can read and edit files, search, and run commands in the sandbox workspace. I'll remember the word "pelican" for the rest of our conversation.

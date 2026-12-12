@@ -45,7 +45,7 @@ Files: `course/platform/apps/templates/wave0-foundations.yaml` (`keycloak-operat
 
 ## Rules that bite
 
-1. **The realm is imported once.** `KeycloakRealmImport` never updates an existing realm. Editing `realm.yaml` changes nothing on a running cluster; day-2 changes need `keycloak-config-cli`, which is **not built**. Say so in any lab that touches the realm.
+1. **The realm is imported once.** `KeycloakRealmImport` never updates an existing realm. Editing `realm.yaml` changes nothing on a running cluster; keycloak-config-cli does not manage it. The realm `course` (Day 3 labs) is managed: edit `components/keycloak/files/course-realm.yaml`, push, and the PostSync Job `course-realm-config` applies it. A change of a hook Job alone does not make an Application OutOfSync: start that sync by hand.
 2. **The operator needs all CRDs of its release**. Use the upstream kustomization, never a hand-picked list.
 3. **The Keycloak version is written twice:** the `?ref=` in `components/keycloak-operator/kustomization.yaml` and `keycloak.version` in the lock file. Change both together.
 4. **No pod uses a `*.localhost` URL**. Browser endpoints are public, token and key endpoints are the Service; `backchannelDynamic: true` makes Keycloak answer both with the same public issuer. No CoreDNS change and no `/etc/hosts` entry.

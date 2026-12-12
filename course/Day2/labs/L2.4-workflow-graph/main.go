@@ -4,7 +4,8 @@
 // (the Platform gateway); a function node `route_key` turns its one-word answer into the same routing key.
 //
 //	START -> classify --REFUND--> prepare --> check_policy  --\
-//	             |                     `----> check_history --+--> gather (join) --> approve (HITL) --> finish_refund
+//	             |                     `----> check_history --+--> gather (join) --> approve (HITL) --DONE--> finish_refund
+//	             |                ^------------------------ RETRY -----------------------'
 //	             |--BUG-----> handle_bug
 //	             `--OTHER---> handle_other
 //
@@ -12,7 +13,7 @@
 //
 //	CLASSIFIER=llm go run . console        (Part B; needs the gateway: OPENAI_BASE_URL, MODEL_NAME, no API key)
 //
-// Then:  type "refund for invoice 42", answer the prompt with "yes".
+// Then:  type "refund for invoice 42", answer the prompt with "yes" (or "retry" to run both checks again).
 //
 // API shape from google/adk-go examples/workflow/{routing/string,routing/llm,hitl_simple}/main.go and
 // workflow/{join_node,validation}.go. The module is pinned to ADK Go v2.9.1 (Go 1.27.5);
@@ -28,8 +29,6 @@ import (
 	"log"
 	"os"
 	"strings"
-
-	"github.com/google/uuid"
 
 	"google.golang.org/adk/v2/agent"
 	"google.golang.org/adk/v2/agent/llmagent"
@@ -132,7 +131,21 @@ const (
 	defaultModel   = "gpt-oss:120b"
 )
 
-func prepare(_ agent.Context, msg string) (string, error) { return msg, nil }
+// requestKey holds the refund request in session state. On the turn that answers the approval prompt the user
+// content is the answer, not the request, so the loop back from `approve` has to read the request from here.
+const requestKey = "refund_request"
+
+// prepare forwards the request and saves it. The StateDelta is explicit because a plain function node does not
+// put ctx.State().Set writes on its event, so they are gone when the next turn resumes the graph.
+func prepare(ctx agent.Context, msg string, emit func(*session.Event) error) (any, error) {
+	ev := session.NewEvent(ctx, ctx.InvocationID())
+	ev.Output = msg
+	ev.Actions.StateDelta = map[string]any{requestKey: msg}
+	if err := emit(ev); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
 
 func checkPolicy(_ agent.Context, msg string) (string, error) {
 	return "policy: refunds under 100 EUR need no manager (request: " + msg + ")", nil
@@ -142,18 +155,52 @@ func checkHistory(_ agent.Context, msg string) (string, error) {
 	return "history: customer has 0 refunds in 90 days (request: " + msg + ")", nil
 }
 
-// approve is the HITL step: it emits a request-input event and interrupts the run. The run resumes
-// when the client answers; the answer becomes the input of finish_refund.
+// decideRoute maps the approver's answer to a route: only "retry" loops, anything else finishes.
+func decideRoute(reply string) string {
+	if strings.EqualFold(strings.TrimSpace(reply), "retry") {
+		return "RETRY"
+	}
+	return "DONE"
+}
+
+// approve is the HITL step. The first pass emits a request-input event and interrupts the run. It is a re-entry
+// node (RerunOnResume), so the client's answer re-runs it, and it routes that answer: RETRY sends the original
+// request back to prepare, DONE forwards the answer to finish_refund.
+//
+// Why not a handoff node (the default) plus a separate deciding node: on resume, ADK v2.9.1 skips the successors of
+// a handoff node that already completed in this run, so the second retry would stop the graph without an error.
 func approve(ctx agent.Context, gathered map[string]any, emit func(*session.Event) error) (any, error) {
-	summary := fmt.Sprintf("%v | %v", gathered["check_policy"], gathered["check_history"])
-	if err := emit(workflow.NewRequestInputEvent(ctx, session.RequestInput{
-		// A fresh InterruptID per request: a reused ID could look already answered.
-		InterruptID: "approve-" + uuid.NewString(),
-		Message:     "Approve refund? (" + summary + ") Answer yes or no.",
-	})); err != nil {
+	// Stable within a run, so the re-run can find its answer. Asking again after a retry reopens the same ID:
+	// ADK does not hand an answer that a completed pass used to a later pass.
+	id := "approve-" + ctx.InvocationID()
+	answer, answered := ctx.ResumedInput(id)
+	if !answered {
+		summary := fmt.Sprintf("%v | %v", gathered["check_policy"], gathered["check_history"])
+		if err := emit(workflow.NewRequestInputEvent(ctx, session.RequestInput{
+			InterruptID: id,
+			Message:     "Approve refund? (" + summary + ") Answer yes, no or retry.",
+		})); err != nil {
+			return nil, err
+		}
+		return nil, workflow.ErrNodeInterrupted
+	}
+
+	reply := fmt.Sprint(answer)
+	key := decideRoute(reply)
+	ev := session.NewEvent(ctx, ctx.InvocationID())
+	ev.Routes = []string{key}
+	ev.Output = reply
+	if key == "RETRY" {
+		request, err := ctx.State().Get(requestKey)
+		if err != nil {
+			return nil, fmt.Errorf("load request: %w", err)
+		}
+		ev.Output = request
+	}
+	if err := emit(ev); err != nil {
 		return nil, err
 	}
-	return nil, workflow.ErrNodeInterrupted
+	return nil, nil
 }
 
 func finishRefund(_ agent.Context, reply string) (string, error) {
@@ -206,11 +253,12 @@ func buildEdges(llm model.LLM) ([]workflow.Edge, []agent.Agent, error) {
 		front = workflow.Chain(workflow.Start, an, head)
 		agents = []agent.Agent{la}
 	}
-	prep := workflow.NewFunctionNode("prepare", prepare, workflow.NodeConfig{})
+	prep := workflow.NewEmittingFunctionNode("prepare", prepare, workflow.NodeConfig{})
 	pol := workflow.NewFunctionNode("check_policy", checkPolicy, workflow.NodeConfig{})
 	his := workflow.NewFunctionNode("check_history", checkHistory, workflow.NodeConfig{})
 	gather := workflow.NewJoinNode("gather")
-	appr := workflow.NewEmittingFunctionNode("approve", approve, workflow.NodeConfig{})
+	rerun := true
+	appr := workflow.NewEmittingFunctionNode("approve", approve, workflow.NodeConfig{RerunOnResume: &rerun})
 	fin := workflow.NewFunctionNode("finish_refund", finishRefund, workflow.NodeConfig{})
 	bug := workflow.NewFunctionNode("handle_bug", handleBug, workflow.NodeConfig{})
 	oth := workflow.NewFunctionNode("handle_other", handleOther, workflow.NodeConfig{})
@@ -230,7 +278,12 @@ func buildEdges(llm model.LLM) ([]workflow.Edge, []agent.Agent, error) {
 			{From: pol, To: gather},
 			{From: his, To: gather},
 		},
-		workflow.Chain(gather, appr, fin),
+		workflow.Chain(gather, appr),
+		// The loop: both edges out of approve are routed. An unconditional back-edge is an ErrUnconditionalCycle.
+		[]workflow.Edge{
+			{From: appr, To: prep, Route: workflow.StringRoute("RETRY")},
+			{From: appr, To: fin, Route: workflow.StringRoute("DONE")},
+		},
 	), agents, nil
 }
 

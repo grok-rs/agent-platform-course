@@ -1,0 +1,10 @@
+# Wave 8: the learner's own Agents. They need kagent (wave 6) and the model route (wave 7).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+{{ include "platform.meta" (dict "name" "agents" "wave" 8) }}
+spec:
+  project: default
+  destination: { server: https://kubernetes.default.svc, namespace: kagent }
+  source:
+    {{- include "platform.path" (dict "root" . "path" "components/agents") | nindent 4 }}
+  {{- include "platform.sync" (dict "prune" true) | nindent 2 }}

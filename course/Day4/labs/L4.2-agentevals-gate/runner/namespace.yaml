@@ -1,0 +1,21 @@
+# A namespace for CI jobs. What a workflow says is what runs here, so the Pod gets little: no Kubernetes token,
+# no privileges, and a network that reaches DNS, Langfuse and public HTTPS only (a NetworkPolicy cannot name github.com).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci-runner
+  labels: {pod-security.kubernetes.io/enforce: restricted}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: runner, namespace: ci-runner}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}, podSelector: {matchLabels: {k8s-app: kube-dns}}}]
+      ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: langfuse}}}]
+      ports: [{port: 3000, protocol: TCP}]
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]}}]
+      ports: [{port: 443, protocol: TCP}]

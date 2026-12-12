@@ -14,6 +14,7 @@ Files: `course/platform/apps/templates/wave0-foundations.yaml` (CRDs), `wave6-ka
 | Item | Value |
 |---|---|
 | Applications | `kagent-crds` wave 0 (prune off, `Delete=false`: removing a CRD removes every Agent, Harness and ModelConfig), `kagent` wave 6 (prune on), namespace `kagent` |
+| Agents from Git | Application `agents` wave 8 (prune on): plain manifests in `components/agents/`, namespace `kagent` |
 | Charts | `charts.kagentCrds` and `charts.kagent` in `platform-lock.json` (OCI, `ghcr.io/kagent-dev/kagent/helm`), release `kagent` |
 | Needs first | namespace `kagent` with label `ate.dev/api-access: "true"` (wave -1); CNPG Cluster `kagent-pg` and Secrets `kagent-postgres-owner`, `kagent-postgres-readwrite` (wave 2, `cnpg-postgres`); Substrate (waves 1 to 5, `substrate-platform`); Secret `kagent-oauth2-proxy` (wave 1, `keycloak-sso`) |
 | Database | external, `database.postgres.clientCertificate.enabled: false`; the chart reads the two connection Secrets (password and `sslmode=require`) |

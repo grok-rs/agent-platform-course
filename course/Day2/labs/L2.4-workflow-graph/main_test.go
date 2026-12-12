@@ -173,3 +173,84 @@ func TestNormalizeKey(t *testing.T) {
 		}
 	}
 }
+
+// --- Homework: the conditional loop back from the approval to prepare ---
+
+func TestDecideRoute(t *testing.T) {
+	for reply, want := range map[string]string{"retry": "RETRY", " Retry\n": "RETRY", "yes": "DONE", "no": "DONE", "": "DONE", "retry later": "DONE"} {
+		if got := decideRoute(reply); got != want {
+			t.Errorf("decideRoute(%q) = %q, want %q", reply, got, want)
+		}
+	}
+}
+
+// Three retries, then yes: each retry must re-run both checks on the ORIGINAL request and ask again;
+// only the final answer finishes the refund.
+func TestRetryLoopsBackToPrepare(t *testing.T) {
+	root, err := newAgent(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := runner.New(runner.Config{
+		AppName: "l24", Agent: root, SessionService: session.InMemoryService(), AutoCreateSession: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// turn sends one message and returns the event outputs and the pending approval call, if any.
+	turn := func(msg *genai.Content) (string, *genai.FunctionCall) {
+		t.Helper()
+		var out strings.Builder
+		var ask *genai.FunctionCall
+		for ev, err := range r.Run(t.Context(), "u", "s", msg, agent.RunConfig{}) {
+			if err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			if ev == nil {
+				continue
+			}
+			fmt.Fprintf(&out, "%v\n", ev.Output)
+			if ev.Content == nil {
+				continue
+			}
+			for _, p := range ev.Content.Parts {
+				if p.FunctionCall != nil {
+					ask = p.FunctionCall
+				}
+			}
+		}
+		return out.String(), ask
+	}
+	answer := func(ask *genai.FunctionCall, reply string) *genai.Content {
+		return &genai.Content{Role: genai.RoleUser, Parts: []*genai.Part{{FunctionResponse: &genai.FunctionResponse{
+			ID: ask.ID, Name: ask.Name, Response: map[string]any{"payload": reply},
+		}}}}
+	}
+
+	const request = "refund for invoice 42"
+	_, ask := turn(genai.NewContentFromText(request, genai.RoleUser))
+	if ask == nil {
+		t.Fatal("no approval requested")
+	}
+	for i := range 3 {
+		out, next := turn(answer(ask, "retry"))
+		for _, check := range []string{"policy:", "history:"} {
+			if !strings.Contains(out, check) {
+				t.Fatalf("retry %d: %s check did not run again:\n%s", i+1, check, out)
+			}
+		}
+		if !strings.Contains(out, "(request: "+request+")") {
+			t.Fatalf("retry %d: the original request was lost:\n%s", i+1, out)
+		}
+		if strings.Contains(out, "refund issued") || strings.Contains(out, "refund declined") {
+			t.Fatalf("retry %d finished the refund:\n%s", i+1, out)
+		}
+		if next == nil {
+			t.Fatalf("retry %d: no new approval request:\n%s", i+1, out)
+		}
+		ask = next
+	}
+	if out, _ := turn(answer(ask, "yes")); !strings.Contains(out, "refund issued") {
+		t.Fatalf("want the refund issued after yes, got:\n%s", out)
+	}
+}

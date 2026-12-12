@@ -2,12 +2,13 @@
 # (agentgateway v1.8.1 controller/pkg/agentgateway/translator/testdata/backends/a2a.yaml, observed).
 # We do not edit the kagent controller Service. Instead, an AgentgatewayBackend of type `a2a` (host + port, observed in
 # agentgateway_backend_types.go) points at it, and an HTTPRoute exposes /agents/ through the Gateway.
+# The objects live in agentgateway-system: the Platform's listener accepts routes from its own namespace only.
 # jwtAuthentication audience for tokens issued by realm `course` (L3.3, client course-cli maps aud kagent-ui).
 apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayBackend
 metadata:
   name: kagent-a2a
-  namespace: kagent
+  namespace: agentgateway-system
 spec:
   a2a:
     host: kagent-controller.kagent.svc.cluster.local
@@ -17,7 +18,7 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: kagent-agents
-  namespace: kagent
+  namespace: agentgateway-system
 spec:
   parentRefs:
     - group: gateway.networking.k8s.io
@@ -36,7 +37,7 @@ apiVersion: agentgateway.dev/v1alpha1
 kind: AgentgatewayPolicy
 metadata:
   name: kagent-agents-client-auth
-  namespace: kagent
+  namespace: agentgateway-system
 spec:
   targetRefs:
     - group: gateway.networking.k8s.io
@@ -46,9 +47,16 @@ spec:
     jwtAuthentication:
       mode: Strict
       providers:
-        - issuer: http://keycloak.keycloak.svc.cluster.local:8080/realms/course
+        - issuer: http://keycloak.localhost:8080/realms/course  # the public issuer, as in the token
           audiences: [kagent-ui]
           jwks:
             remote:
-              backendRef: {group: "", kind: Service, name: keycloak, namespace: keycloak, port: 8080}
+              backendRef: {group: "", kind: Service, name: keycloak-service, namespace: keycloak, port: 8080}
               jwksPath: realms/course/protocol/openid-connect/certs
+    # kagent runs in `insecure` mode: it ignores the token and trusts X-User-Id. Without this rule every client is the
+    # default user admin@kagent.dev, reads the others' tasks, and can name itself anybody. `set` replaces the client's value.
+    transformation:
+      request:
+        set:
+          - name: x-user-id
+            value: jwt.sub

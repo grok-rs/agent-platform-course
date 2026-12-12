@@ -1,0 +1,71 @@
+# Realm `course` (Day 3 labs). keycloak-config-cli applies this file on every sync of the `keycloak` Application, so
+# roles and role mappings follow Git: do not edit them in the Admin UI. `$(env:X)` is filled in from the Secret
+# course-realm-secrets. The realm `platform` (the SSO of the Platform's own UIs) is not managed here.
+realm: course
+enabled: true
+displayName: Course labs
+accessTokenLifespan: 900
+bruteForceProtected: true
+roles:
+  realm:
+    - { name: mcp-user, description: "May call the ordinary tools (echo, get-sum)." }
+    - { name: mcp-admin, description: "May also call purge-cache." }
+users:
+  - username: alice
+    email: alice@course.test
+    firstName: Alice
+    lastName: Admin
+    enabled: true
+    emailVerified: true
+    credentials: [{ type: password, value: "$(env:ALICE_PASSWORD)", temporary: false }]
+    realmRoles: [mcp-user, mcp-admin]
+  - username: bob
+    email: bob@course.test
+    firstName: Bob
+    lastName: User
+    enabled: true
+    emailVerified: true
+    credentials: [{ type: password, value: "$(env:BOB_PASSWORD)", temporary: false }]
+    realmRoles: [mcp-user]
+  - username: service-account-agent-svc
+    enabled: true
+    serviceAccountClientId: agent-svc
+    realmRoles: [mcp-user]
+clients:
+  # LAB ONLY: a public client with the password grant, for test tokens in a terminal.
+  - clientId: course-cli
+    enabled: true
+    publicClient: true
+    standardFlowEnabled: false
+    directAccessGrantsEnabled: true
+    protocolMappers:
+      - name: aud-kagent-ui   # L3.5: the A2A route accepts this audience; agent-svc does not get it
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config: { included.custom.audience: kagent-ui, access.token.claim: "true", id.token.claim: "false" }
+      - name: aud-mcp-gateway
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config: { included.custom.audience: mcp-gateway, access.token.claim: "true", id.token.claim: "false" }
+      - name: realm-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-realm-role-mapper
+        config: { claim.name: realm_access.roles, multivalued: "true", jsonType.label: String, access.token.claim: "true", id.token.claim: "false", userinfo.token.claim: "false" }
+  # The agent's own identity for MCP calls (client_credentials).
+  - clientId: agent-svc
+    enabled: true
+    publicClient: false
+    secret: "$(env:AGENT_SVC_CLIENT_SECRET)"
+    serviceAccountsEnabled: true
+    standardFlowEnabled: false
+    directAccessGrantsEnabled: false
+    attributes: { access.token.lifespan: "3600" }
+    protocolMappers:
+      - name: aud-mcp-gateway
+        protocol: openid-connect
+        protocolMapper: oidc-audience-mapper
+        config: { included.custom.audience: mcp-gateway, access.token.claim: "true", id.token.claim: "false" }
+      - name: realm-roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-realm-role-mapper
+        config: { claim.name: realm_access.roles, multivalued: "true", jsonType.label: String, access.token.claim: "true", id.token.claim: "false", userinfo.token.claim: "false" }

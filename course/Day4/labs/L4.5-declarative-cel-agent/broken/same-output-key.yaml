@@ -1,0 +1,38 @@
+# Broken on purpose (L4.5). Derived from course/harness/workflow-agent/examples/llm-router.yaml
+# (dimetron/kagent@5e0ffea3, Apache-2.0). Expected: both write the state key
+apiVersion: adk.declarative/v0.2
+kind: AgentSystem
+
+agents:
+  - name: llm_router
+    agent_class: Workflow
+    description: Classifies a message as question, exclamation or statement and routes it to a handler
+    nodes:
+      - id: classify
+        type: llm
+        model: reviewer
+        output_key: label_text
+        instruction: |
+          Classify the user's message into one of three categories:
+          - "question": ends with '?' or asks for information
+          - "exclamation": expresses strong emotion, often ends with '!'
+          - "statement": a neutral declarative sentence
+
+          Answer with EXACTLY one word, lowercase, no punctuation:
+          question, exclamation, or statement.
+
+      - id: second_opinion
+        type: llm
+        model: reviewer
+        output_key: label_text
+        instruction: Say in one word what the message is about.
+
+      - { id: both, type: join }
+      - { id: done, type: cel, output: user.content }
+
+    edges:
+      - { from: START, to: classify }
+      - { from: START, to: second_opinion }
+      - { from: classify, to: both }
+      - { from: second_opinion, to: both }
+      - { from: both, to: done }

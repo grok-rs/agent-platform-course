@@ -1,6 +1,8 @@
 # Set by the app-of-apps from platform-lock.json.
 toolsImage: ""
 realm: platform
+# keycloak-config-cli for the realm `course`. 6.6.0 has no build for Keycloak 26.8.2; this one is for 26.8.1.
+configCliImage: adorsys/keycloak-config-cli:6.6.0-26.8.1@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
 # What the browser calls. Pods call the Service instead (http://keycloak-service.keycloak.svc:8080);
 # Keycloak answers both with the same issuer (hostname.backchannelDynamic).
 publicUrl: http://keycloak.localhost:8080

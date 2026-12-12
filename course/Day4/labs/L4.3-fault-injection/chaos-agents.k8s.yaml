@@ -1,0 +1,175 @@
+# chaos-agents.yaml for the Platform: the gateway holds the provider key, so no dummy Secret; one Agent per fault, so no switching.
+# Use with gateway-faults.k8s.yaml. chaos-hang runs on its own one-Worker pool, which 04-worker-kill may destroy.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-503, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  stream: true
+  defaultHeaders: {x-chaos: "503"}
+  openAI: {apiFormat: chatCompletions, baseUrl: "http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1"}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-401, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  stream: true
+  defaultHeaders: {x-chaos: "401"}
+  openAI: {apiFormat: chatCompletions, baseUrl: "http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1"}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-429, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  stream: true
+  defaultHeaders: {x-chaos: "429"}
+  openAI: {apiFormat: chatCompletions, baseUrl: "http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1"}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-delay, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  stream: true
+  defaultHeaders: {x-chaos: "delay"}
+  openAI: {apiFormat: chatCompletions, baseUrl: "http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1"}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-badkey, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  stream: true
+  defaultHeaders: {x-chaos: "badkey"}
+  openAI: {apiFormat: chatCompletions, baseUrl: "http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1"}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-hang, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  stream: true
+  defaultHeaders: {x-chaos: "hang"}
+  openAI: {apiFormat: chatCompletions, baseUrl: "http://agentgateway-proxy.agentgateway-system.svc.cluster.local/v1"}
+---
+# Reference failure: this Secret does not exist.
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: chaos-missing-key, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: claude-haiku-5-5
+  apiKeySecret: this-secret-does-not-exist
+  apiKeySecretKey: OPENAI_API_KEY
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-503, namespace: kagent}
+spec:
+  harnessRef: {name: kagent-default}
+  template:
+    inline:
+      description: Failure-injection target (503)
+      modelConfig: {name: chaos-503}
+      systemPrompt: Answer in one sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-401, namespace: kagent}
+spec:
+  harnessRef: {name: kagent-default}
+  template:
+    inline:
+      description: Failure-injection target (401)
+      modelConfig: {name: chaos-401}
+      systemPrompt: Answer in one sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-429, namespace: kagent}
+spec:
+  harnessRef: {name: kagent-default}
+  template:
+    inline:
+      description: Failure-injection target (429)
+      modelConfig: {name: chaos-429}
+      systemPrompt: Answer in one sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-delay, namespace: kagent}
+spec:
+  harnessRef: {name: kagent-default}
+  template:
+    inline:
+      description: Failure-injection target (delay)
+      modelConfig: {name: chaos-delay}
+      systemPrompt: Answer in one sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-badkey, namespace: kagent}
+spec:
+  harnessRef: {name: kagent-default}
+  template:
+    inline:
+      description: Failure-injection target (badkey)
+      modelConfig: {name: chaos-badkey}
+      systemPrompt: Answer in one sentence.
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-missing-key, namespace: kagent}
+spec:
+  harnessRef: {name: kagent-default}
+  template:
+    inline:
+      description: Failure-injection target (missing-key)
+      modelConfig: {name: chaos-missing-key}
+      systemPrompt: Answer in one sentence.
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: chaos-pool
+  namespace: kagent
+  labels: {kagent.dev/worker-pool-name: chaos-pool, kagent.dev/worker-pool-namespace: kagent}  # kagent selects Workers by these
+spec:
+  replicas: 1
+  workerImage: ghcr.io/kagent-dev/substrate/ateworker-gvisor:v1.0.1
+  sandboxClasses: [{name: gvisor, configRef: {name: gvisor-default}}]
+  template:
+    serviceAccountName: kagent-default
+    resources: {limits: {cpu: 1500m, memory: 1536Mi}, requests: {cpu: 250m, memory: 1Gi}}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Harness
+metadata: {name: chaos-harness, namespace: kagent}
+spec: {kagent: {}, substrate: {snapshotPolicy: {location: "s3://ate-snapshots/kagent/"}, workerPoolRef: {name: chaos-pool}}}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: Agent
+metadata: {name: chaos-hang, namespace: kagent}
+spec:
+  harnessRef: {name: chaos-harness}
+  template:
+    inline:
+      description: Failure-injection target (hang)
+      modelConfig: {name: chaos-hang}
+      systemPrompt: Answer in one sentence.
+---
+# Exercise 5: a digest that no registry has.
+apiVersion: api.kagent.dev/v1alpha3
+kind: SandboxTemplate
+metadata: {name: chaos-bad-digest, namespace: kagent}
+spec:
+  workload: {image: "python:3.13-slim@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+  substrate: {workerPoolRef: {name: kagent-default}, snapshotPolicy: {location: "s3://ate-snapshots/kagent/"}}

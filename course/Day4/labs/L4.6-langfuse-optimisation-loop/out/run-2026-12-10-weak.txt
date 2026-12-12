@@ -1,0 +1,86 @@
+L4.6 optimisation loop, 20261210-202348
+model claude-haiku-5-5 via http://localhost:18080; dataset llm-router-classify; prompt llm-router/classify-demo
+baseline: DEMONSTRATION baseline from baseline-weak.txt (a deliberately weak instruction, not the Platform's)
+split (sha256 of input, first item of each label held out): 7 tuning, 3 held-out
+  tune     question     "What time is it?"
+  heldout  question     "Can you explain how a Kubernetes controller works"
+  tune     question     "Where is the nearest train station?"
+  tune     exclamation  "I can't believe we won!"
+  tune     exclamation  "This is absolutely amazing!"
+  heldout  exclamation  "Stop that right now!"
+  tune     statement    "The sky is blue."
+  tune     statement    "Kubernetes schedules pods onto nodes."
+  tune     statement    "I had coffee this morning."
+  heldout  statement    "Tell me a story"
+
+baseline: prompt version 1  tuning 0/7  held-out 0/3  (model calls 10/43)
+  wrong [tune] "What time is it?" expected question got "this message is a **question**, specifically a **request for current t... (125 chars)"
+  wrong [heldout] "Can you explain how a Kubernetes controller works" expected question got "the user is asking for an explanation of how a kubernetes controller w... (679 chars)"
+  wrong [tune] "Where is the nearest train station?" expected question got "category:** information request (location/navigation query) **intent:*... (335 chars)"
+  wrong [tune] "I can't believe we won!" expected exclamation got "sentiment:** positive **emotion:** excitement or elation **intent:** s... (119 chars)"
+  wrong [tune] "This is absolutely amazing!" expected exclamation got "the message is **positive** in sentiment. it expresses strong enthusia... (107 chars)"
+  wrong [heldout] "Stop that right now!" expected exclamation got "this is an **imperative** (command) with an **urgent, angry** tone. th... (249 chars)"
+  wrong [tune] "The sky is blue." expected statement got "the message is a **declarative statement**: a factual assertion about ... (222 chars)"
+  wrong [tune] "Kubernetes schedules pods onto nodes." expected statement got "classification:** declarative statement (factual/informational). it as... (207 chars)"
+  wrong [tune] "I had coffee this morning." expected statement got "this is a **declarative statement**. it's a casual, personal remark ab... (176 chars)"
+  wrong [heldout] "Tell me a story" expected statement got "category:** creative writing request **intent:** the user wants me to ... (302 chars)"
+
+round 1: prompt version 2  tuning 7/7  held-out 3/3  (model calls 21/43)
+  ACCEPT: tuning 0 -> 7, held-out 0 -> 3, no held-out regression
+candidate instruction:
+    classify the message as exactly one lowercase word: question, exclamation, or statement. output only that word, with no explanation, labels, or formatting.
+    
+    use these rules:
+    - question: the message asks for information, seeks an answer, or ends with a question mark, including wh-words such as what, where, when, who, why, how, and asks for location, time, or facts.
+    - exclamation: the message expresses strong emotion such as excitement, delight, amazement, or surprise, including enthusiastic remarks even when they lack an exclamation mark.
+    - statement: the message asserts a fact, opinion, or personal remark without asking for anything or expressing strong emotion, including neutral or everyday declarations.
+    
+    when a message could fit more than one label, pick the one that matches its most direct form: a question mark or question wording means question, strong feeling means exclamation, and everything else means statement.
+
+round 2: no tuning failure left, nothing to fix; stop
+
+RESULT: version 2 of llm-router/classify-demo labelled `candidate` (NOT production; a human promotes it); patch written to out/llm-router.demo.patch
+(the patch is the diff against the Git instruction; nothing was committed and no pull request was opened)
+--- a/course/harness/workflow-agent/examples/llm-router.yaml
++++ b/course/harness/workflow-agent/examples/llm-router.yaml
+@@ -31,13 +31,14 @@
+         type: llm
+         model: reviewer
+         instruction: |
+-          Classify the user's message into one of three categories:
+-          - "question": ends with '?' or asks for information
+-          - "exclamation": expresses strong emotion, often ends with '!'
+-          - "statement": a neutral declarative sentence
+-
+-          Answer with EXACTLY one word, lowercase, no punctuation:
+-          question, exclamation, or statement.
++          classify the message as exactly one lowercase word: question, exclamation, or statement. output only that word, with no explanation, labels, or formatting.
++
++          use these rules:
++          - question: the message asks for information, seeks an answer, or ends with a question mark, including wh-words such as what, where, when, who, why, how, and asks for location, time, or facts.
++          - exclamation: the message expresses strong emotion such as excitement, delight, amazement, or surprise, including enthusiastic remarks even when they lack an exclamation mark.
++          - statement: the message asserts a fact, opinion, or personal remark without asking for anything or expressing strong emotion, including neutral or everyday declarations.
++
++          when a message could fit more than one label, pick the one that matches its most direct form: a question mark or question wording means question, strong feeling means exclamation, and everything else means statement.
+ 
+       - id: route
+         type: cel
+model calls used: 21 of cap 43; final all-items score 10/10
+
+Langfuse pages (UI rendering not checked):
+  dataset: http://langfuse.localhost:8080/project/platform/datasets/cmxhvybm700050n0efp0q31b6
+  prompt: http://langfuse.localhost:8080/project/platform/prompts/llm-router%2Fclassify-demo?version=1
+  run 20261210-202348-v1-baseline: http://langfuse.localhost:8080/project/platform/datasets/cmxhvybm700050n0efp0q31b6/runs/50b798132b9ef7bd
+  prompt: http://langfuse.localhost:8080/project/platform/prompts/llm-router%2Fclassify-demo?version=2
+  run 20261210-202348-v2-round1: http://langfuse.localhost:8080/project/platform/datasets/cmxhvybm700050n0efp0q31b6/runs/b0d4de029edde288
+
+Langfuse API calls (HTTP status per endpoint, 0 = no answer):
+  GET /api/public/v2/prompts/{name}?label=production HTTP 404 x1
+  PATCH /api/public/v2/prompts/{name}/versions/{v} HTTP 200 x1
+  POST /api/public/dataset-items                   HTTP 200 x10
+  POST /api/public/dataset-run-items               HTTP 200 x20
+  POST /api/public/otel/v1/traces                  HTTP 200 x20
+  POST /api/public/scores                          HTTP 200 x20
+  POST /api/public/scores (datasetRunId)           HTTP 200 x2
+  POST /api/public/v2/datasets                     HTTP 200 x1
+  POST /api/public/v2/prompts                      HTTP 201 x2

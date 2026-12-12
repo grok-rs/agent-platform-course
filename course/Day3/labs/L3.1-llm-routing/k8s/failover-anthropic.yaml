@@ -1,0 +1,51 @@
+# L3.1 part C with one provider key: both groups are Anthropic models, on a separate Gateway, so the Platform's own
+# `model` route (same path, owned by ArgoCD) is not touched. Needs Secret l31-primary (key Authorization): a valid key
+# for the healthy case, any wrong value to trigger failover.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: l31-gateway, namespace: agentgateway-system}
+spec:
+  gatewayClassName: agentgateway
+  listeners: [{name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Same}}}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayBackend
+metadata: {name: llm-failover, namespace: agentgateway-system}
+spec:
+  ai:
+    groups:
+      - providers:
+          - name: primary
+            anthropic: {model: claude-haiku-5-5}
+            policies: {auth: {secretRef: {name: l31-primary}}}
+      - providers:
+          - name: fallback
+            anthropic: {model: claude-sonnet-5-5}
+            policies: {auth: {secretRef: {name: llm-secret}}}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: llm-failover, namespace: agentgateway-system}
+spec:
+  parentRefs: [{group: gateway.networking.k8s.io, kind: Gateway, name: l31-gateway}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /v1/chat/completions}}]
+      backendRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: llm-failover}]
+---
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata: {name: llm-failover-eviction, namespace: agentgateway-system}
+spec:
+  targetRefs: [{group: agentgateway.dev, kind: AgentgatewayBackend, name: llm-failover}]
+  backend:
+    health:
+      unhealthyCondition: "response.code >= 500 || response.code == 401 || response.code == 429"
+      eviction: {duration: 60s, consecutiveFailures: 3, restoreHealth: 100}
+---
+apiVersion: api.kagent.dev/v1alpha3
+kind: ModelConfig
+metadata: {name: gateway-llm, namespace: kagent}
+spec:
+  provider: OpenAI
+  model: smart
+  openAI: {baseUrl: "http://l31-gateway.agentgateway-system.svc.cluster.local:80/v1", apiFormat: chatCompletions}

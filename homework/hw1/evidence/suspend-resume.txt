@@ -1,0 +1,17 @@
+Actor states polled about once a second with `kubectl ate get actors -a kagent`, 2026-12-10, local time
+
+14:28:55  SUSPENDED   first question sent (asleep since the L1.4 chat)
+14:28:56  RESUMING    worker pod assigned
+14:29:00  RUNNING
+14:29:02              answer complete: first output 6.68 s, total 7.56 s; second question sent at once
+14:29:04              answer complete: first output 1.84 s, total 1.97 s
+14:29:05  SUSPENDED   worker pod released
+14:30:04              third question sent after a 60 s pause
+14:30:05  RESUMING
+14:30:06  RUNNING
+14:30:07              answer complete: first output 2.59 s, total 2.83 s
+14:30:08  SUSPENDING
+14:30:09  SUSPENDED
+
+The Session (kagent API) was RUNTIME_STATE_READY before the first and after the last question.
+The times include the model call, not only the resume.

@@ -1,0 +1,28 @@
+# direnv config for the course. Copy it and fill in ONE key; .envrc is ignored by Git:
+#   cp .envrc.example .envrc && chmod 600 .envrc && $EDITOR .envrc && direnv allow
+# Never put a real key in .envrc.example: this file is committed.
+
+# --- LLM provider key: uncomment one ---------------------------------------
+# course/platform/bootstrap/bootstrap.sh uses the first key it finds, in this order.
+
+# Ollama Cloud (https://ollama.com/settings/keys), default model gpt-oss:120b
+# export OLLAMA_API_KEY=""
+
+# OpenAI (https://platform.openai.com/api-keys), default model gpt-5.4-mini
+# export OPENAI_API_KEY=""
+
+# Anthropic (https://console.anthropic.com/settings/keys), default model claude-haiku-5-5
+# export ANTHROPIC_API_KEY=""
+
+# Google AI Studio (https://aistudio.google.com/apikey), default model gemini-2.5-flash
+# export GEMINI_API_KEY=""
+
+# OpenRouter (https://openrouter.ai/settings/keys), default model openai/gpt-oss-120b
+# export OPENROUTER_API_KEY=""
+
+# --- Optional ----------------------------------------------------------------
+# Choose the provider when more than one key is set: ollama, openai, anthropic, gemini, openrouter
+# export LLM_PROVIDER="anthropic"
+
+# Override the provider's default model
+# export LLM_MODEL=""
